@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Volley Stats - Analisi Completa con Legenda</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --legno-base: #d38d5f; --legno-chiaro: #ebc08d;
+            --pos: #27ae60; --neg: #c0392b; --dif: #d35400; --accent: #2980b9;
+        }
+        body { display: flex; flex-direction: column; height: 100vh; margin: 0; background-color: #1a1a1a; font-family: sans-serif; color: white; overflow: hidden; }
+        
+        .page-nav { display: flex; background: #000; padding: 5px; gap: 5px; height: 45px; }
+        .nav-btn { flex: 1; border: none; border-radius: 4px; background: #444; color: white; font-weight: bold; cursor: pointer; }
+        .nav-btn.active { background: var(--accent); }
+
+        .rotation-bar { display: flex; background: #111; padding: 5px; gap: 4px; height: 50px; }
+        .rot-btn { flex: 1; border: none; border-radius: 6px; background: #333; color: white; font-weight: bold; cursor: pointer; }
+        .rot-btn.active { background: var(--accent); border: 1px solid white; }
+
+        .main-container { display: flex; flex: 1; width: 100vw; overflow: hidden; }
+        
+        .stats-col { width: 25%; height: 100%; padding: 8px; box-sizing: border-box; overflow-y: auto; background: #2c3e50; border: 1px solid #111; }
+        .set-selector { width: 100%; padding: 12px; border: none; border-radius: 6px; background: #333; color: white; font-weight: bold; cursor: pointer; margin-bottom: 10px; }
+        .set-selector.active { background: #8e44ad; border: 2px solid white; }
+        .set-selector.active.alt { background: #2980b9; }
+
+        .court-col { width: 50%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #1a1a1a; padding: 10px; box-sizing: border-box; }
+        .court-container { width: 100%; height: 85%; display: flex; flex-direction: column; border: 4px solid #333; background: linear-gradient(var(--legno-base), var(--legno-chiaro)); }
+        
+        .grid { flex-grow: 1; display: grid; grid-template-rows: 1fr 2fr; }
+        .row { display: grid; grid-template-columns: 1fr 1fr 1fr; }
+        .sector { position: relative; border: 0.5px solid rgba(255,255,255,0.2); display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        .zone-label { position: absolute; top: 2px; right: 5px; color: rgba(0,0,0,0.2); font-weight: bold; font-size: 1.2rem; }
+        
+        .btn-group { display: flex; flex-direction: column; gap: 4px; width: 90%; }
+        .stat-btn { border: none; border-radius: 4px; padding: 12px 0; color: white; font-weight: bold; font-size: 0.8rem; cursor: pointer; }
+
+        .dash-title { background: #34495e; padding: 4px; font-size: 0.7rem; text-align: center; margin-top: 10px; border-radius: 4px; font-weight: bold; }
+        table { width: 100%; border-collapse: collapse; background: #1a1a1a; margin-bottom: 5px; }
+        th, td { border: 1px solid #444; padding: 5px 1px; text-align: center; font-size: 0.65rem; }
+        .perc { font-size: 0.6rem; color: #f1c40f; display: block; }
+
+        .opp-bar { width: 100%; display: flex; gap: 5px; margin-top: 10px; }
+        .opp-btn { flex: 2; background: #d35400; color: white; border: none; padding: 12px; border-radius: 4px; font-weight: bold; cursor: pointer; }
+        .opp-undo { flex: 1; background: #7f8c8d; color: white; border: none; border-radius: 4px; cursor: pointer; }
+
+        .page { display: none; width: 100%; height: 100%; }
+        .page.active { display: flex; }
+        .charts-grid { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: 1fr 1fr; gap: 10px; padding: 10px; width: 100%; overflow-y: auto; background: #1a1a1a; }
+        .chart-card { background: #2c3e50; padding: 8px; border-radius: 8px; text-align: center; display: flex; flex-direction: column; }
+        .chart-card h4 { margin: 0 0 5px 0; font-size: 0.75rem; color: #bdc3c7; }
+        .chart-container { position: relative; height: 180px; width: 100%; }
+
+        .controls { position: fixed; bottom: 10px; right: 10px; display: flex; gap: 8px; }
+        .ctrl-btn { padding: 10px 15px; border: none; border-radius: 4px; color: white; font-weight: bold; cursor: pointer; }
+
+        @media print {
+            .page-nav, .rotation-bar, .court-col, .controls, .opp-undo { display: none !important; }
+            .page { display: block !important; }
+            .main-container { display: flex; flex-direction: column; }
+            .stats-col { width: 100%; background: white; color: black; border: none; }
+            .charts-grid { grid-template-columns: 1fr 1fr; }
+            table, td, th { border: 1px solid black; color: black; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="page-nav">
+        <button class="nav-btn active" onclick="showPage('court')">🏟️ CAMPO</button>
+        <button class="nav-btn" onclick="showPage('charts')">📊 GRAFICI ANALISI</button>
+    </div>
+
+    <div class="rotation-bar">
+        <button class="rot-btn active" onclick="setRotation(1, this)">P1</button>
+        <button class="rot-btn" onclick="setRotation(6, this)">P6</button>
+        <button class="rot-btn" onclick="setRotation(5, this)">P5</button>
+        <button class="rot-btn" onclick="setRotation(4, this)">P4</button>
+        <button class="rot-btn" onclick="setRotation(3, this)">P3</button>
+        <button class="rot-btn" onclick="setRotation(2, this)">P2</button>
+    </div>
+
+    <div id="page-court" class="page active">
+        <div class="main-container">
+            <div class="stats-col">
+                <button id="set1-btn" class="set-selector active" onclick="setActiveSetter(1)">ALZATORE 1</button>
+                <div class="dash-title">DIETRO (P1,6,5)</div>
+                <table><thead><tr><th>Palla</th><th>SP</th><th>SS</th><th>C</th><th>O</th><th>P</th><th>T</th></tr></thead><tbody id="body1-back"></tbody></table>
+                <div class="dash-title">AVANTI (P4,3,2)</div>
+                <table><thead><tr><th>Palla</th><th>SP</th><th>SS</th><th>C</th><th>O</th><th>P</th><th>T</th></tr></thead><tbody id="body1-front"></tbody></table>
+            </div>
+
+            <div class="court-col">
+                <div class="court-container">
+                    <div style="height:8px; background:#222; border-bottom:2px solid white;"></div>
+                    <div id="mainGrid" class="grid"></div>
+                </div>
+                <div class="opp-bar">
+                    <button class="opp-btn" onclick="addOppAttack()">⚔️ AVVERSARIO: <span id="oppCounter">0</span></button>
+                    <button class="opp-undo" onclick="undoOpp()">CANC</button>
+                </div>
+            </div>
+
+            <div class="stats-col">
+                <button id="set2-btn" class="set-selector" onclick="setActiveSetter(2)">ALZATORE 2</button>
+                <div class="dash-title">DIETRO (P1,6,5)</div>
+                <table><thead><tr><th>Palla</th><th>SP</th><th>SS</th><th>C</th><th>O</th><th>P</th><th>T</th></tr></thead><tbody id="body2-back"></tbody></table>
+                <div class="dash-title">AVANTI (P4,3,2)</div>
+                <table><thead><tr><th>Palla</th><th>SP</th><th>SS</th><th>C</th><th>O</th><th>P</th><th>T</th></tr></thead><tbody id="body2-front"></tbody></table>
+            </div>
+        </div>
+    </div>
+
+    <div id="page-charts" class="page">
+        <div class="charts-grid">
+            <div class="chart-card"><h4>Alz 1 - R+</h4><div class="chart-container"><canvas id="chart1Pos"></canvas></div></div>
+            <div class="chart-card"><h4>Alz 1 - R-</h4><div class="chart-container"><canvas id="chart1Neg"></canvas></div></div>
+            <div class="chart-card"><h4>Alz 1 - Difesa</h4><div class="chart-container"><canvas id="chart1Dif"></canvas></div></div>
+            <div class="chart-card"><h4>Alz 2 - R+</h4><div class="chart-container"><canvas id="chart2Pos"></canvas></div></div>
+            <div class="chart-card"><h4>Alz 2 - R-</h4><div class="chart-container"><canvas id="chart2Neg"></canvas></div></div>
+            <div class="chart-card"><h4>Alz 2 - Difesa</h4><div class="chart-container"><canvas id="chart2Dif"></canvas></div></div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button class="ctrl-btn" style="background:#27ae60;" onclick="window.print()">💾 PDF</button>
+        <button class="ctrl-btn" style="background:#f1c40f; color:000" onclick="undo()">⬅ UNDO</button>
+        <button class="ctrl-btn" style="background:#e74c3c;" onclick="confirmReset()">RESET</button>
+    </div>
+
+    <script>
+        let currentRot = 1; let activeSetter = 1; let oppAttacks = 0;
+        let stats = { 1: {}, 2: {} }; let history = []; let charts = {};
+
+        [1, 2].forEach(s => {
+            stats[s] = { 1:{}, 6:{}, 5:{}, 4:{}, 3:{}, 2:{} };
+            [1,2,3,4,6].forEach(z => { for(let r in stats[s]) stats[s][r][z] = { pos: 0, neg: 0, dif: 0 }; });
+        });
+
+        function showPage(p) {
+            document.querySelectorAll('.page').forEach(pg => pg.classList.remove('active'));
+            document.querySelectorAll('.nav-btn').forEach(bn => bn.classList.remove('active'));
+            document.getElementById('page-' + p).classList.add('active');
+            if(p === 'charts') updateCharts();
+        }
+
+        function setActiveSetter(s) {
+            activeSetter = s;
+            document.querySelectorAll('.set-selector').forEach(b => b.classList.remove('active'));
+            const btn = document.getElementById('set' + s + '-btn');
+            btn.classList.add('active');
+            if(s === 2) btn.classList.add('alt');
+            render();
+        }
+
+        function setRotation(r, btn) {
+            currentRot = r;
+            document.querySelectorAll('.rot-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            render();
+        }
+
+        function getRole(zona, rot) {
+            if (zona == 4) return 'SP'; if (zona == 3) return 'C'; if (zona == 6) return 'SS';
+            const p12 = [1,6,5].includes(rot) ? {1:'P', 2:'O'} : {1:'O', 2:'P'};
+            return p12[zona] || null;
+        }
+
+        function addStat(z, t) { stats[activeSetter][currentRot][z][t]++; history.push({s:activeSetter, r:currentRot, z, t}); render(); }
+        function addOppAttack() { oppAttacks++; render(); }
+        function undoOpp() { if(oppAttacks > 0) oppAttacks--; render(); }
+        function undo() { if(history.length > 0) { let l = history.pop(); stats[l.s][l.r][l.z][l.t]--; render(); } }
+
+        function getMatrix(sId, rots, type) {
+            let res = {SP:0, SS:0, C:0, O:0, P:0};
+            rots.forEach(r => {
+                for(let z in stats[sId][r]) {
+                    let role = getRole(z, r);
+                    if(role) res[role] += stats[sId][r][z][type];
+                }
+            });
+            return res;
+        }
+
+        function buildTableHtml(sId, rots) {
+            let html = '';
+            ['pos', 'neg', 'dif'].forEach(t => {
+                let m = getMatrix(sId, rots, t);
+                let sum = Object.values(m).reduce((a, b) => a + b, 0);
+                html += `<tr><td style="font-weight:bold">${t==='pos'?'R+':t==='neg'?'R-':'D'}</td>`;
+                ['SP', 'SS', 'C', 'O', 'P'].forEach(r => {
+                    let p = sum > 0 ? Math.round((m[r]/sum)*100) : 0;
+                    html += `<td>${m[r]}<span class="perc">${p}%</span></td>`;
+                });
+                html += `<td style="background:#222;font-weight:bold">${sum}</td></tr>`;
+            });
+            return html;
+        }
+
+        function updateCharts() {
+            const roles = ['SP', 'SS', 'C', 'O', 'P'];
+            const labels = ['Schiacciatore 1', 'Schiacciatore 2', 'Centrale', 'Opposto', 'Palleggiatore'];
+            const colors = ['#27ae60', '#2980b9', '#f1c40f', '#e67e22', '#e74c3c'];
+            const createOrUpdate = (id, sId, type) => {
+                let v = roles.map(r => getMatrix(sId, [1,2,3,4,5,6], type)[r]);
+                if(charts[id]) { charts[id].data.datasets[0].data = v; charts[id].update(); }
+                else { charts[id] = new Chart(document.getElementById(id), { 
+                    type:'pie', 
+                    data:{labels:labels, datasets:[{data:v, backgroundColor:colors}]}, 
+                    options:{ 
+                        maintainAspectRatio: false, 
+                        plugins:{
+                            legend:{
+                                display:true, 
+                                position: 'bottom',
+                                labels: { color: '#fff', boxWidth: 10, font: { size: 9 } }
+                            }
+                        }
+                    }
+                }); }
+            };
+            createOrUpdate('chart1Pos', 1, 'pos'); createOrUpdate('chart1Neg', 1, 'neg'); createOrUpdate('chart1Dif', 1, 'dif');
+            createOrUpdate('chart2Pos', 2, 'pos'); createOrUpdate('chart2Neg', 2, 'neg'); createOrUpdate('chart2Dif', 2, 'dif');
+        }
+
+        function render() {
+            const layout = [4, 3, 2, 5, 6, 1];
+            let gridHtml = '<div class="row" style="flex:1">';
+            layout.forEach((z, i) => {
+                if (i === 3) gridHtml += '</div><div class="row" style="flex:2">';
+                let s = stats[activeSetter][currentRot][z] || {pos:0, neg:0, dif:0};
+                let btns = (z !== 5) ? `<div class="btn-group">
+                    <button class="stat-btn" style="background:var(--pos)" onclick="addStat(${z}, 'pos')">R+ ${s.pos}</button>
+                    <button class="stat-btn" style="background:var(--neg)" onclick="addStat(${z}, 'neg')">R- ${s.neg}</button>
+                    <button class="stat-btn" style="background:var(--dif)" onclick="addStat(${z}, 'dif')">D ${s.dif}</button>
+                </div>` : '';
+                gridHtml += `<div class="sector"><div class="zone-label">${z}</div>${btns}</div>`;
+            });
+            document.getElementById('mainGrid').innerHTML = gridHtml + '</div>';
+            document.getElementById('body1-back').innerHTML = buildTableHtml(1, [1, 6, 5]);
+            document.getElementById('body1-front').innerHTML = buildTableHtml(1, [4, 3, 2]);
+            document.getElementById('body2-back').innerHTML = buildTableHtml(2, [1, 6, 5]);
+            document.getElementById('body2-front').innerHTML = buildTableHtml(2, [4, 3, 2]);
+            document.getElementById('oppCounter').innerText = oppAttacks;
+        }
+
+        function confirmReset() { if(confirm("Azzero tutto?")) location.reload(); }
+        render();
+    </script>
+</body>
+</html>
